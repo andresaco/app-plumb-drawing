@@ -38,6 +38,7 @@ export interface ReferenceItem {
   aspectLabel: string;
   studyFocus: string;
   src: string;
+  originalSrc?: string;
   isUserUpload?: boolean;
   suggestedLine?: {
     start: NormalizedPoint;
@@ -46,8 +47,15 @@ export interface ReferenceItem {
   };
 }
 
-export type CanvasToolMode = 'inclination' | 'pan';
-export type AppSection = 'studio' | 'gallery' | 'android';
+export interface CropRect {
+  x: number; // 0..1
+  y: number; // 0..1
+  width: number; // 0..1
+  height: number; // 0..1
+}
+
+export type CanvasToolMode = 'inclination' | 'pan' | 'crop';
+export type AppSection = 'studio' | 'about';
 
 export interface VividColorOption {
   id: string;

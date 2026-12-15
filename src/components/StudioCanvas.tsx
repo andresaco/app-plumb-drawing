@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
+  Crop,
   Crosshair,
   Hand,
   ImagePlus,
@@ -7,11 +9,13 @@ import {
   Trash2,
   Undo2,
   Upload,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import {
   CanvasToolMode,
+  CropRect,
   GridConfig,
   ImageAdjustments,
   InclinationLine,
@@ -35,6 +39,7 @@ interface StudioCanvasProps {
   toolMode: CanvasToolMode;
   selectedLineId: string | null;
   baseLineId: string | null;
+  isCroppingBusy?: boolean;
   onToolModeChange: (mode: CanvasToolMode) => void;
   onAddLine: (start: NormalizedPoint, end: NormalizedPoint) => void;
   onUpdateLinePoint: (
@@ -47,6 +52,7 @@ interface StudioCanvasProps {
   onUndoLastLine: () => void;
   onDeleteLine: (lineId: string) => void;
   onClearLines: () => void;
+  onApplyCrop: (canonicalCrop: CropRect) => void;
   onImageDrop: (file: File) => void;
   onNaturalSizeChange: (size: { width: number; height: number }) => void;
 }
@@ -55,6 +61,25 @@ interface DraggingHandle {
   lineId: string;
   endpoint: 'start' | 'end';
 }
+
+type CropDragAction = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
+
+const CROP_ASPECT_PRESETS: { id: string; label: string; ratio: number | null }[] = [
+  { id: 'free', label: 'Libre', ratio: null },
+  { id: '1:1', label: '1:1', ratio: 1 },
+  { id: '3:4', label: '3:4', ratio: 3 / 4 },
+  { id: '4:3', label: '4:3', ratio: 4 / 3 },
+  { id: '2:3', label: '2:3', ratio: 2 / 3 },
+];
+
+const INITIAL_CROP_RECT: CropRect = {
+  x: 0.06,
+  y: 0.06,
+  width: 0.88,
+  height: 0.88,
+};
+
+const MIN_CROP_SIZE = 0.08;
 
 export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   imageSrc,
@@ -68,6 +93,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   toolMode,
   selectedLineId,
   baseLineId,
+  isCroppingBusy = false,
   onToolModeChange,
   onAddLine,
   onUpdateLinePoint,
@@ -76,6 +102,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   onUndoLastLine,
   onDeleteLine,
   onClearLines,
+  onApplyCrop,
   onImageDrop,
   onNaturalSizeChange,
 }) => {
@@ -90,8 +117,10 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const zoomRef = useRef(1);
   const panRef = useRef({ x: 0, y: 0 });
+  const toolModeRef = useRef<CanvasToolMode>(toolMode);
   zoomRef.current = zoom;
   panRef.current = pan;
+  toolModeRef.current = toolMode;
 
   const [isPanning, setIsPanning] = useState(false);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(
@@ -112,6 +141,16 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const [draggingHandle, setDraggingHandle] = useState<DraggingHandle | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
+  // Interactive crop state (visual normalized coordinates [0..1])
+  const [cropRect, setCropRect] = useState<CropRect>(INITIAL_CROP_RECT);
+  const [cropAspect, setCropAspect] = useState<number | null>(null);
+  const cropDragRef = useRef<{
+    action: CropDragAction;
+    startClientX: number;
+    startClientY: number;
+    startRect: CropRect;
+  } | null>(null);
+
   // Reset image error and pending start when image changes
   useEffect(() => {
     setImageError(false);
@@ -120,7 +159,33 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     setPan({ x: 0, y: 0 });
   }, [imageSrc]);
 
-  // Keyboard shortcuts: Escape cancels pending point, Delete/Backspace removes selected line, Ctrl/Cmd+Z undoes last line
+  // Entering crop mode resets zoom/pan to 100% and initializes the crop frame
+  useEffect(() => {
+    if (toolMode === 'crop') {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setPendingStart(null);
+      setHoverPoint(null);
+      setDraggingHandle(null);
+      setCropAspect(null);
+      setCropRect(INITIAL_CROP_RECT);
+    }
+  }, [toolMode]);
+
+  const handleConfirmCrop = useCallback(() => {
+    if (isCroppingBusy) return;
+    const canonicalX = adjustments.flipX
+      ? 1 - cropRect.x - cropRect.width
+      : cropRect.x;
+    onApplyCrop({
+      x: Math.min(1 - MIN_CROP_SIZE, Math.max(0, canonicalX)),
+      y: Math.min(1 - MIN_CROP_SIZE, Math.max(0, cropRect.y)),
+      width: Math.min(1, Math.max(MIN_CROP_SIZE, cropRect.width)),
+      height: Math.min(1, Math.max(MIN_CROP_SIZE, cropRect.height)),
+    });
+  }, [adjustments.flipX, cropRect, isCroppingBusy, onApplyCrop]);
+
+  // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -130,6 +195,17 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
+        return;
+      }
+
+      if (toolMode === 'crop') {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onToolModeChange('inclination');
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          handleConfirmCrop();
+        }
         return;
       }
 
@@ -175,7 +251,16 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pendingStart, selectedLineId, lines.length, onDeleteLine, onUndoLastLine]);
+  }, [
+    toolMode,
+    pendingStart,
+    selectedLineId,
+    lines.length,
+    onDeleteLine,
+    onUndoLastLine,
+    onToolModeChange,
+    handleConfirmCrop,
+  ]);
 
   // Smooth cursor-anchored mouse wheel & trackpad zoom directly over the viewport
   useEffect(() => {
@@ -183,6 +268,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     if (!node) return;
 
     const onWheelNative = (e: WheelEvent) => {
+      if (toolModeRef.current === 'crop') return;
       e.preventDefault();
       const rect = node.getBoundingClientRect();
       const currentZoom = zoomRef.current;
@@ -298,8 +384,164 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     applyZoomLevel(zoomRef.current + delta);
   };
 
+  const handleSelectCropAspect = (targetAspect: number | null) => {
+    setCropAspect(targetAspect);
+    if (targetAspect === null) return;
+
+    const normRatio = targetAspect / imgAspect;
+    let w = 0.86;
+    let h = w / normRatio;
+    if (h > 0.86) {
+      h = 0.86;
+      w = h * normRatio;
+    }
+    w = Math.min(1, Math.max(MIN_CROP_SIZE, w));
+    h = Math.min(1, Math.max(MIN_CROP_SIZE, h));
+
+    setCropRect({
+      x: (1 - w) / 2,
+      y: (1 - h) / 2,
+      width: w,
+      height: h,
+    });
+  };
+
+  const handleCropPointerDown = (
+    e: React.PointerEvent<HTMLElement>,
+    action: CropDragAction
+  ) => {
+    e.stopPropagation();
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    cropDragRef.current = {
+      action,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startRect: cropRect,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleCropPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = cropDragRef.current;
+    if (!drag || fittedW <= 0 || fittedH <= 0) return;
+    e.stopPropagation();
+
+    const dx = (e.clientX - drag.startClientX) / fittedW;
+    const dy = (e.clientY - drag.startClientY) / fittedH;
+    const s = drag.startRect;
+
+    if (drag.action === 'move') {
+      const nextX = Math.min(1 - s.width, Math.max(0, s.x + dx));
+      const nextY = Math.min(1 - s.height, Math.max(0, s.y + dy));
+      setCropRect({ ...s, x: nextX, y: nextY });
+      return;
+    }
+
+    if (cropAspect === null) {
+      let left = s.x;
+      let right = s.x + s.width;
+      let top = s.y;
+      let bottom = s.y + s.height;
+
+      if (drag.action.includes('w')) {
+        left = Math.min(right - MIN_CROP_SIZE, Math.max(0, s.x + dx));
+      }
+      if (drag.action.includes('e')) {
+        right = Math.max(left + MIN_CROP_SIZE, Math.min(1, s.x + s.width + dx));
+      }
+      if (drag.action.includes('n')) {
+        top = Math.min(bottom - MIN_CROP_SIZE, Math.max(0, s.y + dy));
+      }
+      if (drag.action.includes('s')) {
+        bottom = Math.max(top + MIN_CROP_SIZE, Math.min(1, s.y + s.height + dy));
+      }
+
+      setCropRect({
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+      });
+      return;
+    }
+
+    // Locked aspect ratio resizing (true pixel ratio accounting for imgAspect)
+    const normRatio = cropAspect / imgAspect;
+    const minW = Math.max(MIN_CROP_SIZE, MIN_CROP_SIZE * normRatio);
+    const minH = minW / normRatio;
+
+    const isCorner =
+      drag.action === 'nw' ||
+      drag.action === 'ne' ||
+      drag.action === 'sw' ||
+      drag.action === 'se';
+
+    if (isCorner) {
+      const anchorX = drag.action.includes('w') ? s.x + s.width : s.x;
+      const anchorY = drag.action.includes('n') ? s.y + s.height : s.y;
+      const maxW = drag.action.includes('w') ? anchorX : 1 - anchorX;
+      const maxH = drag.action.includes('n') ? anchorY : 1 - anchorY;
+      const maxByAspectW = Math.min(maxW, maxH * normRatio);
+
+      const rawW = drag.action.includes('w') ? s.width - dx : s.width + dx;
+      const rawH = drag.action.includes('n') ? s.height - dy : s.height + dy;
+      const candidateW =
+        Math.abs(dx) >= Math.abs(dy * normRatio) ? rawW : rawH * normRatio;
+
+      const w = Math.min(maxByAspectW, Math.max(minW, candidateW));
+      const h = w / normRatio;
+      const x = drag.action.includes('w') ? anchorX - w : anchorX;
+      const y = drag.action.includes('n') ? anchorY - h : anchorY;
+
+      setCropRect({ x, y, width: w, height: h });
+      return;
+    }
+
+    // Edge drag with locked aspect ratio
+    if (drag.action === 'w' || drag.action === 'e') {
+      const anchorX = drag.action === 'w' ? s.x + s.width : s.x;
+      const centerY = s.y + s.height / 2;
+      const maxW = drag.action === 'w' ? anchorX : 1 - anchorX;
+      const maxH = Math.min(1, 2 * Math.min(centerY, 1 - centerY));
+      const maxByAspectW = Math.min(maxW, maxH * normRatio);
+
+      const rawW = drag.action === 'w' ? s.width - dx : s.width + dx;
+      const w = Math.min(maxByAspectW, Math.max(minW, rawW));
+      const h = w / normRatio;
+      const x = drag.action === 'w' ? anchorX - w : anchorX;
+      const y = Math.min(1 - h, Math.max(0, centerY - h / 2));
+
+      setCropRect({ x, y, width: w, height: h });
+    } else {
+      const anchorY = drag.action === 'n' ? s.y + s.height : s.y;
+      const centerX = s.x + s.width / 2;
+      const maxH = drag.action === 'n' ? anchorY : 1 - anchorY;
+      const maxW = Math.min(1, 2 * Math.min(centerX, 1 - centerX));
+      const maxByAspectH = Math.min(maxH, maxW / normRatio);
+
+      const rawH = drag.action === 'n' ? s.height - dy : s.height + dy;
+      const h = Math.min(maxByAspectH, Math.max(minH, rawH));
+      const w = h * normRatio;
+      const y = drag.action === 'n' ? anchorY - h : anchorY;
+      const x = Math.min(1 - w, Math.max(0, centerX - w / 2));
+
+      setCropRect({ x, y, width: w, height: h });
+    }
+  };
+
+  const handleCropPointerUp = (e: React.PointerEvent<HTMLElement>) => {
+    if (cropDragRef.current) {
+      cropDragRef.current = null;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    }
+  };
+
   // Multi-touch pinch-to-zoom & 2-finger pan on the viewport container
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (toolMode === 'crop') return;
+
     // Allow middle-button pan anywhere on canvas regardless of active tool
     if (e.pointerType === 'mouse' && e.button === 1) {
       e.preventDefault();
@@ -337,6 +579,8 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (toolMode === 'crop') return;
+
     if (isPanning && panStartRef.current && e.pointerType === 'mouse' && e.buttons === 4) {
       const dx = e.clientX - panStartRef.current.x;
       const dy = e.clientY - panStartRef.current.y;
@@ -399,6 +643,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
   // Stage pointer handlers (2-point inclination placement & handle dragging)
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (toolMode === 'crop') return;
     if (e.pointerType === 'touch' && activePointersRef.current.size >= 2) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
@@ -539,6 +784,57 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         }}
       />
 
+      {/* Contextual Crop Action Bar (top-center while cropping) */}
+      {toolMode === 'crop' && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[94vw] flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/95 dark:bg-[#16161A]/95 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-md"
+        >
+          <div className="flex items-center gap-0.5 pr-1 border-r border-black/10 dark:border-white/10">
+            {CROP_ASPECT_PRESETS.map((preset) => {
+              const active =
+                preset.ratio === null
+                  ? cropAspect === null
+                  : cropAspect !== null && Math.abs(cropAspect - preset.ratio) < 0.01;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectCropAspect(preset.ratio)}
+                  className={`min-h-[32px] px-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'bg-[#141416] text-white dark:bg-[#2A2A32] dark:text-[#CCFF00]'
+                      : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onToolModeChange('inclination')}
+            disabled={isCroppingBusy}
+            className="min-h-[32px] px-2.5 rounded-lg text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>Cancelar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleConfirmCrop}
+            disabled={isCroppingBusy}
+            className="min-h-[32px] px-3 rounded-lg bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50 whitespace-nowrap shrink-0 transition-opacity cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>{isCroppingBusy ? 'Recortando...' : 'Aplicar recorte'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Contextual inline instruction when user is actively placing Point 1 or Point 2 */}
       {toolMode === 'inclination' && (
         <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-lg bg-[#141416]/85 dark:bg-[#1C1C21]/90 text-[#F4F4F5] backdrop-blur-md text-xs font-medium flex items-center gap-2.5 shadow-sm border border-white/10 max-w-[92vw]">
@@ -562,7 +858,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       )}
 
       {/* Live Proportionality Comparison HUD (appears automatically with 2 or 3 segments) */}
-      {lines.length >= 2 &&
+      {toolMode !== 'crop' && lines.length >= 2 &&
         (() => {
           const baseIndex = Math.max(
             0,
@@ -668,13 +964,15 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           onPointerCancel={handleStagePointerUp}
           style={{ width: fittedW, height: fittedH }}
           className={`relative shadow-2xl shadow-black/25 dark:shadow-black/60 bg-[#18181B] overflow-hidden ${
-            toolMode === 'pan'
-              ? isPanning
-                ? 'cursor-grabbing'
-                : 'cursor-grab'
-              : lines.length >= MAX_INCLINATION_LINES
-                ? 'cursor-default'
-                : 'cursor-crosshair'
+            toolMode === 'crop'
+              ? 'cursor-default'
+              : toolMode === 'pan'
+                ? isPanning
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab'
+                : lines.length >= MAX_INCLINATION_LINES
+                  ? 'cursor-default'
+                  : 'cursor-crosshair'
           }`}
         >
           {/* Reference Image or Resilient Fallback */}
@@ -721,13 +1019,14 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
             />
           )}
 
-          {/* Precision SVG Overlay: Grids + Inclination Lines */}
-          <svg
-            width={fittedW}
-            height={fittedH}
-            viewBox={`0 0 ${fittedW} ${fittedH}`}
-            className="absolute inset-0 w-full h-full overflow-visible"
-          >
+          {/* Precision SVG Overlay: Grids + Inclination Lines (hidden during crop mode) */}
+          {toolMode !== 'crop' && (
+            <svg
+              width={fittedW}
+              height={fittedH}
+              viewBox={`0 0 ${fittedW} ${fittedH}`}
+              className="absolute inset-0 w-full h-full overflow-visible"
+            >
             {/* 1. GRIDS LAYER */}
             <g
               stroke={grid.color}
@@ -1027,6 +1326,154 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               </g>
             )}
           </svg>
+          )}
+
+          {/* Interactive Crop Frame Overlay */}
+          {toolMode === 'crop' && (
+            <div className="absolute inset-0 z-20 select-none touch-none">
+              {/* Outer darkened veil (4 rects framing the active crop window) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 right-0 bg-black/65"
+                style={{ height: `${cropRect.y * 100}%` }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 right-0 bottom-0 bg-black/65"
+                style={{ top: `${(cropRect.y + cropRect.height) * 100}%` }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 bg-black/65"
+                style={{
+                  top: `${cropRect.y * 100}%`,
+                  height: `${cropRect.height * 100}%`,
+                  width: `${cropRect.x * 100}%`,
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 bg-black/65"
+                style={{
+                  top: `${cropRect.y * 100}%`,
+                  height: `${cropRect.height * 100}%`,
+                  left: `${(cropRect.x + cropRect.width) * 100}%`,
+                }}
+              />
+
+              {/* Active draggable crop frame */}
+              <div
+                onPointerDown={(e) => handleCropPointerDown(e, 'move')}
+                onPointerMove={handleCropPointerMove}
+                onPointerUp={handleCropPointerUp}
+                onPointerCancel={handleCropPointerUp}
+                style={{
+                  left: `${cropRect.x * 100}%`,
+                  top: `${cropRect.y * 100}%`,
+                  width: `${cropRect.width * 100}%`,
+                  height: `${cropRect.height * 100}%`,
+                }}
+                className="absolute border-[1.5px] border-[#CCFF00] cursor-move shadow-[0_0_0_1px_rgba(0,0,0,0.45)]"
+              >
+                {/* Internal framing rule-of-thirds guides */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                >
+                  <div className="absolute top-0 bottom-0 left-1/3 w-px bg-white/35" />
+                  <div className="absolute top-0 bottom-0 left-2/3 w-px bg-white/35" />
+                  <div className="absolute left-0 right-0 top-1/3 h-px bg-white/35" />
+                  <div className="absolute left-0 right-0 top-2/3 h-px bg-white/35" />
+                </div>
+
+                {/* Output pixel dimensions readout */}
+                <div className="pointer-events-none absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 text-[#F4F4F5] text-[10px] font-mono tabular-nums">
+                  {Math.max(1, Math.round(cropRect.width * naturalSize.width))} ×{' '}
+                  {Math.max(1, Math.round(cropRect.height * naturalSize.height))} px
+                </div>
+
+                {/* 4 Corner Handles (generous 36px touch targets + crisp L-brackets) */}
+                {(
+                  [
+                    {
+                      action: 'nw' as const,
+                      pos: '-top-4 -left-4 cursor-nwse-resize',
+                      bracket: 'top-3.5 left-3.5 border-t-[3px] border-l-[3px]',
+                    },
+                    {
+                      action: 'ne' as const,
+                      pos: '-top-4 -right-4 cursor-nesw-resize',
+                      bracket: 'top-3.5 right-3.5 border-t-[3px] border-r-[3px]',
+                    },
+                    {
+                      action: 'sw' as const,
+                      pos: '-bottom-4 -left-4 cursor-nesw-resize',
+                      bracket: 'bottom-3.5 left-3.5 border-b-[3px] border-l-[3px]',
+                    },
+                    {
+                      action: 'se' as const,
+                      pos: '-bottom-4 -right-4 cursor-nwse-resize',
+                      bracket: 'bottom-3.5 right-3.5 border-b-[3px] border-r-[3px]',
+                    },
+                  ]
+                ).map(({ action, pos, bracket }) => (
+                  <div
+                    key={action}
+                    role="slider"
+                    aria-label={`Ajustar esquina ${action}`}
+                    onPointerDown={(e) => handleCropPointerDown(e, action)}
+                    onPointerMove={handleCropPointerMove}
+                    onPointerUp={handleCropPointerUp}
+                    onPointerCancel={handleCropPointerUp}
+                    className={`absolute w-9 h-9 ${pos}`}
+                  >
+                    <span
+                      className={`pointer-events-none absolute w-4 h-4 border-[#CCFF00] ${bracket}`}
+                    />
+                  </div>
+                ))}
+
+                {/* 4 Edge Midpoint Handles */}
+                {(
+                  [
+                    {
+                      action: 'n' as const,
+                      pos: '-top-3 left-1/2 -translate-x-1/2 w-12 h-6 cursor-ns-resize',
+                      bar: 'w-7 h-1',
+                    },
+                    {
+                      action: 's' as const,
+                      pos: '-bottom-3 left-1/2 -translate-x-1/2 w-12 h-6 cursor-ns-resize',
+                      bar: 'w-7 h-1',
+                    },
+                    {
+                      action: 'w' as const,
+                      pos: 'top-1/2 -left-3 -translate-y-1/2 w-6 h-12 cursor-ew-resize',
+                      bar: 'w-1 h-7',
+                    },
+                    {
+                      action: 'e' as const,
+                      pos: 'top-1/2 -right-3 -translate-y-1/2 w-6 h-12 cursor-ew-resize',
+                      bar: 'w-1 h-7',
+                    },
+                  ]
+                ).map(({ action, pos, bar }) => (
+                  <div
+                    key={action}
+                    onPointerDown={(e) => handleCropPointerDown(e, action)}
+                    onPointerMove={handleCropPointerMove}
+                    onPointerUp={handleCropPointerUp}
+                    onPointerCancel={handleCropPointerUp}
+                    className={`absolute flex items-center justify-center ${pos}`}
+                  >
+                    <span
+                      className={`pointer-events-none rounded-full bg-[#CCFF00] shadow-sm ${bar}`}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -1077,10 +1524,27 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               <Hand className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Mover</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingStart(null);
+                onToolModeChange(toolMode === 'crop' ? 'inclination' : 'crop');
+              }}
+              title="Recortar imagen para ajustar el encuadre"
+              aria-label="Herramienta recortar"
+              className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                toolMode === 'crop'
+                  ? 'bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10]'
+                  : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white'
+              }`}
+            >
+              <Crop className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Recortar</span>
+            </button>
           </div>
 
           {/* Direct Inclination Guide Deletion & Undo Controls */}
-          {(lines.length > 0 || pendingStart) && (
+          {toolMode !== 'crop' && (lines.length > 0 || pendingStart) && (
             <div className="flex items-center p-1 rounded-xl bg-white/90 dark:bg-[#16161A]/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-sm">
               <button
                 type="button"
@@ -1119,65 +1583,67 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           )}
         </div>
 
-        {/* Always-Visible Zoom Controls (Mobile, Tablet & Desktop) */}
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-auto flex items-center gap-1 p-1 rounded-xl bg-white/90 dark:bg-[#16161A]/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-sm"
-        >
-          <button
-            type="button"
-            onClick={() => handleZoomStep(-0.25)}
-            disabled={zoom <= 1}
-            aria-label="Alejar imagen"
-            title="Alejar (-)"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#F4F4F5] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
+        {/* Always-Visible Zoom Controls (hidden during crop framing) */}
+        {toolMode !== 'crop' && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="pointer-events-auto flex items-center gap-1 p-1 rounded-xl bg-white/90 dark:bg-[#16161A]/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-sm"
           >
-            <ZoomOut className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() => handleZoomStep(-0.25)}
+              disabled={zoom <= 1}
+              aria-label="Alejar imagen"
+              title="Alejar (-)"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#F4F4F5] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
 
-          <input
-            type="range"
-            min={1}
-            max={5}
-            step={0.05}
-            value={zoom}
-            onChange={(e) => applyZoomLevel(parseFloat(e.target.value))}
-            aria-label="Nivel de zoom"
-            className="studio-slider hidden md:block w-24 mx-1.5 text-[#141416] dark:text-white"
-          />
+            <input
+              type="range"
+              min={1}
+              max={5}
+              step={0.05}
+              value={zoom}
+              onChange={(e) => applyZoomLevel(parseFloat(e.target.value))}
+              aria-label="Nivel de zoom"
+              className="studio-slider hidden md:block w-24 mx-1.5 text-[#141416] dark:text-white"
+            />
 
-          <button
-            type="button"
-            onClick={handleResetView}
-            title="Restablecer zoom al 100% (tecla 0)"
-            className="min-h-[36px] px-2 rounded-lg text-xs font-mono tabular-nums text-[#3F3F46] dark:text-[#D4D4D8] hover:bg-black/5 dark:hover:bg-white/10 min-w-[48px] text-center transition-colors cursor-pointer"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleZoomStep(0.25)}
-            disabled={zoom >= 5}
-            aria-label="Acercar imagen"
-            title="Acercar (+)"
-            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#F4F4F5] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-
-          {(zoom > 1 || pan.x !== 0 || pan.y !== 0) && (
             <button
               type="button"
               onClick={handleResetView}
-              aria-label="Ajustar a pantalla"
-              title="Ajustar a pantalla"
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#CCFF00] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              title="Restablecer zoom al 100% (tecla 0)"
+              className="min-h-[36px] px-2 rounded-lg text-xs font-mono tabular-nums text-[#3F3F46] dark:text-[#D4D4D8] hover:bg-black/5 dark:hover:bg-white/10 min-w-[48px] text-center transition-colors cursor-pointer"
             >
-              <Maximize2 className="w-3.5 h-3.5" />
+              {Math.round(zoom * 100)}%
             </button>
-          )}
-        </div>
+
+            <button
+              type="button"
+              onClick={() => handleZoomStep(0.25)}
+              disabled={zoom >= 5}
+              aria-label="Acercar imagen"
+              title="Acercar (+)"
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#F4F4F5] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+
+            {(zoom > 1 || pan.x !== 0 || pan.y !== 0) && (
+              <button
+                type="button"
+                onClick={handleResetView}
+                aria-label="Ajustar a pantalla"
+                title="Ajustar a pantalla"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#CCFF00] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

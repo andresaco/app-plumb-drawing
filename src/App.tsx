@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Grid3x3,
+  Info,
   SlidersHorizontal,
   X,
   ImagePlus,
@@ -10,6 +11,7 @@ import { BUILT_IN_STUDIES } from './data/referenceStudies';
 import {
   AppSection,
   CanvasToolMode,
+  CropRect,
   GridConfig,
   ImageAdjustments,
   InclinationLine,
@@ -20,9 +22,9 @@ import {
 } from './types/encaje';
 import { StudioCanvas } from './components/StudioCanvas';
 import { InspectorSection, ToolInspector } from './components/ToolInspector';
-import { ReferenceGallery } from './components/ReferenceGallery';
-import { KotlinComposeBlueprint } from './components/KotlinComposeBlueprint';
+import { AboutPanel } from './components/AboutPanel';
 import { exportAnnotatedPng } from './utils/exportCanvas';
+import { cropImageToBlobUrl } from './utils/cropImage';
 
 const STORAGE_KEY_PREFS = 'encaje_studio_prefs_v1';
 
@@ -134,6 +136,7 @@ export default function App() {
     null
   );
   const [isExporting, setIsExporting] = useState(false);
+  const [isCroppingBusy, setIsCroppingBusy] = useState(false);
 
   // Sync Tailwind v4 dark class on <html>
   useEffect(() => {
@@ -211,27 +214,99 @@ export default function App() {
     fileInputRef.current?.click();
   };
 
-  const handleSelectReference = (item: ReferenceItem) => {
-    setActiveRefId(item.id);
-    setSelectedLineId(null);
-    setLines(
-      buildInitialLines(item, activeLineColor, defaultExtended, defaultShowGuides)
-    );
-    setSection('studio');
-  };
+  const handleApplyCrop = useCallback(
+    async (canonicalCrop: CropRect) => {
+      setIsCroppingBusy(true);
+      try {
+        const result = await cropImageToBlobUrl(activeReference.src, canonicalCrop);
+        objectUrlsRef.current.push(result.url);
 
-  const handleDeleteUserReference = (id: string) => {
-    setReferences((prev) => {
-      const next = prev.filter((item) => item.id !== id);
-      if (activeRefId === id && next.length > 0) {
-        setActiveRefId(next[0].id);
-        setLines(
-          buildInitialLines(next[0], activeLineColor, defaultExtended, defaultShowGuides)
+        setReferences((prev) =>
+          prev.map((item) =>
+            item.id === activeReference.id
+              ? {
+                  ...item,
+                  originalSrc: item.originalSrc ?? item.src,
+                  src: result.url,
+                }
+              : item
+          )
         );
+
+        setLines((prev) =>
+          prev
+            .map((line) => {
+              const mapPt = (p: NormalizedPoint): NormalizedPoint => ({
+                x: (p.x - canonicalCrop.x) / canonicalCrop.width,
+                y: (p.y - canonicalCrop.y) / canonicalCrop.height,
+              });
+              const s = mapPt(line.start);
+              const e = mapPt(line.end);
+
+              const completelyOutside =
+                (s.x < 0 && e.x < 0) ||
+                (s.x > 1 && e.x > 1) ||
+                (s.y < 0 && e.y < 0) ||
+                (s.y > 1 && e.y > 1);
+              if (completelyOutside) return null;
+
+              const clamp = (v: number) => Math.min(1, Math.max(0, v));
+              const clampedStart = { x: clamp(s.x), y: clamp(s.y) };
+              const clampedEnd = { x: clamp(e.x), y: clamp(e.y) };
+
+              if (
+                Math.hypot(
+                  clampedEnd.x - clampedStart.x,
+                  clampedEnd.y - clampedStart.y
+                ) < 0.015
+              ) {
+                return null;
+              }
+
+              return {
+                ...line,
+                start: clampedStart,
+                end: clampedEnd,
+              };
+            })
+            .filter((l): l is InclinationLine => l !== null)
+        );
+
+        setSelectedLineId(null);
+        setToolMode('inclination');
+      } catch (err) {
+        console.error('Error al recortar imagen:', err);
+      } finally {
+        setIsCroppingBusy(false);
       }
-      return next;
-    });
-  };
+    },
+    [activeReference.id, activeReference.src]
+  );
+
+  const handleRestoreOriginalImage = useCallback(() => {
+    if (!activeReference.originalSrc) return;
+    setReferences((prev) =>
+      prev.map((item) =>
+        item.id === activeReference.id && item.originalSrc
+          ? {
+              ...item,
+              src: item.originalSrc,
+              originalSrc: undefined,
+            }
+          : item
+      )
+    );
+    setLines([]);
+    setSelectedLineId(null);
+    setToolMode('inclination');
+    setMobileSheet(null);
+  }, [activeReference.id, activeReference.originalSrc]);
+
+  const handleStartCrop = useCallback(() => {
+    setMobileSheet(null);
+    setSection('studio');
+    setToolMode((prev) => (prev === 'crop' ? 'inclination' : 'crop'));
+  }, []);
 
   const effectiveBaseLineId =
     lines.find((l) => l.id === baseLineId)?.id ?? lines[0]?.id ?? null;
@@ -340,12 +415,6 @@ export default function App() {
     }
   };
 
-  const navItems: { id: AppSection; label: string }[] = [
-    { id: 'studio', label: 'Lienzo' },
-    { id: 'gallery', label: 'Referencias' },
-    { id: 'android', label: 'Código' },
-  ];
-
   const inspectorProps = {
     grid,
     lines,
@@ -356,6 +425,8 @@ export default function App() {
     naturalSize,
     selectedLineId,
     baseLineId: effectiveBaseLineId,
+    toolMode,
+    hasCropHistory: Boolean(activeReference.originalSrc),
     isDark,
     isExporting,
     onGridChange: setGrid,
@@ -368,6 +439,8 @@ export default function App() {
     onSelectLine: setSelectedLineId,
     onSetBaseLineId: setBaseLineId,
     onAdjustmentsChange: setAdjustments,
+    onStartCrop: handleStartCrop,
+    onRestoreOriginalImage: handleRestoreOriginalImage,
     onToggleTheme: () => setIsDark((prev) => !prev),
     onExportPng: handleExportPng,
   };
@@ -383,12 +456,15 @@ export default function App() {
         className="hidden"
       />
 
-      {/* TOP BAR CONTRACT: 3 clean zones separated by gap-8 */}
+      {/* TOP BAR: Brand + Acerca de (Info icon) + Primary Upload CTA */}
       <header className="h-[54px] shrink-0 z-30 flex items-center justify-between gap-4 md:gap-8 px-4 md:px-6 bg-white/95 dark:bg-[#121215]/95 backdrop-blur-md border-b border-black/8 dark:border-white/8">
         {/* Zone 1: Brand mark & wordmark */}
         <button
           type="button"
-          onClick={() => setSection('studio')}
+          onClick={() => {
+            setSection('studio');
+            setMobileSheet(null);
+          }}
           className="font-display text-lg font-bold tracking-tight text-[#141416] dark:text-white flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
         >
           <svg
@@ -423,41 +499,26 @@ export default function App() {
           <span>Plumb</span>
         </button>
 
-        {/* Zone 2: Clean single-line navigation links */}
-        <nav
-          aria-label="Navegación principal"
-          className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium"
-        >
-          {navItems.map((item) => {
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSection(item.id);
-                  setMobileSheet(null);
-                }}
-                className={`relative py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'text-[#141416] dark:text-white'
-                    : 'text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white'
-                }`}
-              >
-                {item.label}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[15px] h-[2px] bg-[#141416] dark:bg-[#CCFF00]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Zone 2: Acerca de (only section) + Cargar imagen */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setSection((prev) => (prev === 'about' ? 'studio' : 'about'));
+              setMobileSheet(null);
+            }}
+            aria-pressed={section === 'about'}
+            title="Acerca de Plumb"
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              section === 'about'
+                ? 'bg-black/[0.08] dark:bg-white/[0.12] text-[#141416] dark:text-[#CCFF00]'
+                : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+            }`}
+          >
+            <Info className="w-4 h-4 shrink-0" />
+            <span>Acerca de</span>
+          </button>
 
-        {/* Zone 3: Single Primary Action */}
-        <div className="shrink-0">
           <button
             type="button"
             onClick={handleTriggerUpload}
@@ -487,6 +548,7 @@ export default function App() {
               toolMode={toolMode}
               selectedLineId={selectedLineId}
               baseLineId={effectiveBaseLineId}
+              isCroppingBusy={isCroppingBusy}
               onToolModeChange={setToolMode}
               onAddLine={handleAddLine}
               onUpdateLinePoint={handleUpdateLinePoint}
@@ -495,6 +557,7 @@ export default function App() {
               onUndoLastLine={handleUndoLastLine}
               onDeleteLine={handleDeleteLine}
               onClearLines={handleClearLines}
+              onApplyCrop={handleApplyCrop}
               onImageDrop={handleLoadImageFile}
               onNaturalSizeChange={setNaturalSize}
             />
@@ -551,13 +614,13 @@ export default function App() {
                 setMobileSheet((prev) => (prev === 'view' ? null : 'view'))
               }
               className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                mobileSheet === 'view'
+                mobileSheet === 'view' || toolMode === 'crop'
                   ? 'text-[#141416] dark:text-[#CCFF00]'
                   : 'text-[#6B6B73] dark:text-[#8E8E98]'
               }`}
             >
               <SlidersHorizontal className="w-5 h-5" />
-              <span>Vista</span>
+              <span>Encuadre</span>
             </button>
           </div>
 
@@ -592,17 +655,9 @@ export default function App() {
         </main>
       )}
 
-      {section === 'gallery' && (
-        <ReferenceGallery
-          references={references}
-          activeId={activeReference.id}
-          onSelectReference={handleSelectReference}
-          onDeleteUserReference={handleDeleteUserReference}
-          onTriggerUpload={handleTriggerUpload}
-        />
+      {section === 'about' && (
+        <AboutPanel onClose={() => setSection('studio')} />
       )}
-
-      {section === 'android' && <KotlinComposeBlueprint />}
     </div>
   );
 }
