@@ -1,0 +1,6 @@
+{
+  "name": "Encaje",
+  "description": "Herramienta de encaje para ilustraciones y dibujos con rejillas de proporción, diagonales y líneas de inclinación entre dos puntos, diseñada para portar a Kotlin y Jetpack Compose.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
