@@ -1,11 +1,14 @@
 import React, { useEffect } from 'react';
 import { ArrowLeft, X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 interface AboutPanelProps {
   onClose: () => void;
 }
 
 export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
+  const { t } = useI18n();
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -25,26 +28,26 @@ export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
             <div className="flex items-center gap-2.5 text-xs text-[#6B6B73] dark:text-[#8E8E98]">
               <span>Plumb</span>
               <span aria-hidden="true">·</span>
-              <span>Estudio de encaje y composición</span>
+              <span>{t.about.subtitle}</span>
             </div>
 
             <button
               type="button"
               onClick={onClose}
-              aria-label="Cerrar y volver al lienzo"
+              aria-label={t.about.closeAria}
               className="min-h-[40px] px-3.5 py-2 rounded-xl border border-black/12 dark:border-white/12 text-xs font-medium text-[#3F3F46] dark:text-[#D4D4D8] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
-              <span>Cerrar</span>
+              <span>{t.about.close}</span>
             </button>
           </div>
 
           <h1 className="font-display text-3xl md:text-5xl font-semibold tracking-tight text-balance max-w-2xl">
-            Analizar la composición antes de dar el primer trazo
+            {t.about.headline}
           </h1>
 
           <p className="text-base md:text-lg text-[#3F3F46] dark:text-[#D4D4D8] leading-relaxed max-w-2xl">
-            Plumb está pensada para smartphones y tablets colocados junto a tu cuaderno o lienzo, ayudándote a encajar tus dibujos cuando no dispones de la imagen de referencia impresa.
+            {t.about.intro}
           </p>
         </header>
 
@@ -52,60 +55,62 @@ export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
         <section className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 pb-10 border-b border-black/10 dark:border-white/10">
           <div className="md:col-span-4">
             <h2 className="font-display text-lg font-semibold tracking-tight">
-              Propósito y enfoque
+              {t.about.purposeHeading}
             </h2>
           </div>
 
           <div className="md:col-span-8 space-y-4 text-sm md:text-base text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
             <p>
-              El objetivo de esta aplicación <strong className="font-semibold text-[#141416] dark:text-white">no es ofrecer una herramienta de medición exacta ni milimétrica</strong>, sino entrenar la mirada y facilitar el análisis visual de una imagen mediante recursos sencillos y directos.
+              {t.about.purposeP1Before}
+              <strong className="font-semibold text-[#141416] dark:text-white">
+                {t.about.purposeP1Strong}
+              </strong>
+              {t.about.purposeP1After}
             </p>
-            <p>
-              Apoya tu móvil o tablet junto al soporte donde vas a dibujar: al igual que la plomada o el lápiz alzado en el dibujo tradicional, Plumb te permite recortar el encuadre, activar rejillas, hacer zoom con pellizco y trazar líneas de inclinación para trasladar la estructura con soltura a tu obra.
-            </p>
+            <p>{t.about.purposeP2}</p>
           </div>
         </section>
 
         {/* Four Simple Pillars */}
         <section className="space-y-6 pb-10 border-b border-black/10 dark:border-white/10">
           <h2 className="font-display text-lg font-semibold tracking-tight">
-            Herramientas de análisis visual
+            {t.about.toolsHeading}
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
             <div className="space-y-2">
               <h3 className="text-sm font-semibold tracking-tight text-[#141416] dark:text-white">
-                01. Rejillas de encaje
+                {t.about.pillar1Title}
               </h3>
               <p className="text-sm text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
-                Cuatro cuadrantes subdivididos en cuartos (mitades de mitades), regla de los tercios y diagonales combinables para situar masas, centros y ritmos generales.
+                {t.about.pillar1Body}
               </p>
             </div>
 
             <div className="space-y-2">
               <h3 className="text-sm font-semibold tracking-tight text-[#141416] dark:text-white">
-                02. Puntos estratégicos y líneas
+                {t.about.pillar2Title}
               </h3>
               <p className="text-sm text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
-                Traza segmentos entre dos puntos clave en colores de alto contraste para observar inclinaciones, alineaciones y relaciones espaciales sin distraerte con números innecesarios.
+                {t.about.pillar2Body}
               </p>
             </div>
 
             <div className="space-y-2">
               <h3 className="text-sm font-semibold tracking-tight text-[#141416] dark:text-white">
-                03. Proporción comparativa
+                {t.about.pillar3Title}
               </h3>
               <p className="text-sm text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
-                Con un límite de hasta tres segmentos para mantener limpia la imagen, puedes comparar visualmente la relación entre longitudes y elegir cualquier segmento como referencia base.
+                {t.about.pillar3Body}
               </p>
             </div>
 
             <div className="space-y-2">
               <h3 className="text-sm font-semibold tracking-tight text-[#141416] dark:text-white">
-                04. Encuadre y recorte
+                {t.about.pillar4Title}
               </h3>
               <p className="text-sm text-[#52525B] dark:text-[#A1A1AA] leading-relaxed">
-                Recorta libremente o con proporciones clásicas de formato para eliminar zonas sobrantes y ajustar la composición exacta que vas a dibujar.
+                {t.about.pillar4Body}
               </p>
             </div>
           </div>
@@ -114,7 +119,7 @@ export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
         {/* Action Footer */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <p className="text-xs text-[#6B6B73] dark:text-[#8E8E98]">
-            Todas las imágenes que cargas permanecen únicamente en tu navegador.
+            {t.about.privacyNote}
           </p>
           <button
             type="button"
@@ -122,7 +127,7 @@ export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10] text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity whitespace-nowrap self-start sm:self-auto cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Volver al lienzo</span>
+            <span>{t.about.backToCanvas}</span>
           </button>
         </div>
       </div>

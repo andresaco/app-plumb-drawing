@@ -1,5 +1,14 @@
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
+import { I18nProvider } from './i18n';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+// Register PWA service worker for offline caching and installability
+registerSW({ immediate: true });
+
+createRoot(document.getElementById('root')!).render(
+  <I18nProvider>
+    <App />
+  </I18nProvider>
+);

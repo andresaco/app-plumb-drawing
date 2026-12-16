@@ -23,6 +23,8 @@ import {
   calculateSegmentLength,
   formatProportionFraction,
 } from '../types/encaje';
+import { useI18n } from '../i18n';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type InspectorSection = 'all' | 'grid' | 'inclination' | 'view';
 
@@ -99,30 +101,65 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
   onToggleTheme,
   onExportPng,
 }) => {
+  const { t } = useI18n();
   const showGrid = section === 'all' || section === 'grid';
   const showInclination = section === 'all' || section === 'inclination';
   const showView = section === 'all' || section === 'view';
 
   const strokeWeights: { id: GridStrokeWeight; label: string }[] = [
-    { id: 'thin', label: 'Fina' },
-    { id: 'medium', label: 'Media' },
-    { id: 'thick', label: 'Gruesa' },
+    { id: 'thin', label: t.inspector.weightThin },
+    { id: 'medium', label: t.inspector.weightMedium },
+    { id: 'thick', label: t.inspector.weightThick },
   ];
+
+  const getGridColorLabel = (id: string, fallback: string) => {
+    switch (id) {
+      case 'white':
+        return t.colors.white;
+      case 'cyan':
+        return t.colors.gridCyan;
+      case 'amber':
+        return t.colors.amber;
+      case 'black':
+        return t.colors.black;
+      default:
+        return fallback;
+    }
+  };
+
+  const getVividColorLabel = (id: string, fallback: string) => {
+    switch (id) {
+      case 'lime':
+        return t.colors.lime;
+      case 'magenta':
+        return t.colors.magenta;
+      case 'cyan':
+        return t.colors.cyan;
+      case 'orange':
+        return t.colors.orange;
+      default:
+        return fallback;
+    }
+  };
 
   return (
     <div className="divide-y divide-black/8 dark:divide-white/8 text-[#141416] dark:text-[#F4F4F5]">
-      {/* SECTION 1: REJILLA DE ENCAJE */}
+      {/* SECTION 1: COMPOSITION GRID */}
       {showGrid && (
         <section className="p-5 space-y-4">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold tracking-tight">Rejilla de encaje</h2>
+            <h2 className="text-sm font-semibold tracking-tight">
+              {t.inspector.gridTitle}
+            </h2>
             <span className="text-xs text-[#6B6B73] dark:text-[#8E8E98] font-mono tabular-nums">
-              {[grid.quadrants, grid.thirds, grid.diagonals].filter(Boolean).length}/3 activas
+              {t.inspector.activeCount(
+                [grid.quadrants, grid.thirds, grid.diagonals].filter(Boolean).length
+              )}
             </span>
           </div>
 
           <div className="space-y-2">
-            {/* 4 Cuadrantes */}
+            {/* 4 Quadrants */}
             <button
               type="button"
               onClick={() => onGridChange({ ...grid, quadrants: !grid.quadrants })}
@@ -135,7 +172,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             >
               <span className="flex items-center gap-3 text-sm font-medium">
                 <Grid2x2 className="w-4 h-4 shrink-0" />
-                <span>4 cuadrantes</span>
+                <span>{t.inspector.quadrants}</span>
               </span>
               <span
                 className={`text-xs font-medium ${
@@ -144,11 +181,11 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                     : 'text-[#71717A] dark:text-[#71717A]'
                 }`}
               >
-                {grid.quadrants ? 'Activa' : 'Inactiva'}
+                {grid.quadrants ? t.inspector.on : t.inspector.off}
               </span>
             </button>
 
-            {/* Regla de los tercios */}
+            {/* Rule of Thirds */}
             <button
               type="button"
               onClick={() => onGridChange({ ...grid, thirds: !grid.thirds })}
@@ -161,7 +198,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             >
               <span className="flex items-center gap-3 text-sm font-medium">
                 <Grid3x3 className="w-4 h-4 shrink-0" />
-                <span>Regla de los tercios</span>
+                <span>{t.inspector.thirds}</span>
               </span>
               <span
                 className={`text-xs font-medium ${
@@ -170,11 +207,11 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                     : 'text-[#71717A] dark:text-[#71717A]'
                 }`}
               >
-                {grid.thirds ? 'Activa' : 'Inactiva'}
+                {grid.thirds ? t.inspector.on : t.inspector.off}
               </span>
             </button>
 
-            {/* Diagonales */}
+            {/* Diagonals */}
             <button
               type="button"
               onClick={() => onGridChange({ ...grid, diagonals: !grid.diagonals })}
@@ -187,7 +224,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             >
               <span className="flex items-center gap-3 text-sm font-medium">
                 <DiagonalIcon className="w-4 h-4 shrink-0" />
-                <span>Diagonales</span>
+                <span>{t.inspector.diagonals}</span>
               </span>
               <span
                 className={`text-xs font-medium ${
@@ -196,7 +233,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                     : 'text-[#71717A] dark:text-[#71717A]'
                 }`}
               >
-                {grid.diagonals ? 'Activa' : 'Inactiva'}
+                {grid.diagonals ? t.inspector.on : t.inspector.off}
               </span>
             </button>
           </div>
@@ -205,17 +242,21 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
           <div className="pt-2 space-y-3.5">
             {/* Color swatches */}
             <div className="flex items-center justify-between">
-              <span className="text-xs text-[#6B6B73] dark:text-[#8E8E98]">Color de rejilla</span>
+              <span className="text-xs text-[#6B6B73] dark:text-[#8E8E98]">
+                {t.inspector.gridColor}
+              </span>
               <div className="flex items-center gap-2">
                 {GRID_COLOR_OPTIONS.map((swatch) => {
-                  const selected = grid.color.toLowerCase() === swatch.hex.toLowerCase();
+                  const selected =
+                    grid.color.toLowerCase() === swatch.hex.toLowerCase();
+                  const label = getGridColorLabel(swatch.id, swatch.name);
                   return (
                     <button
                       key={swatch.id}
                       type="button"
                       onClick={() => onGridChange({ ...grid, color: swatch.hex })}
-                      aria-label={swatch.name}
-                      title={swatch.name}
+                      aria-label={label}
+                      title={label}
                       className={`w-6 h-6 rounded-full transition-transform cursor-pointer border border-black/25 dark:border-white/25 ${
                         selected
                           ? 'ring-2 ring-[#141416] dark:ring-[#CCFF00] ring-offset-2 ring-offset-white dark:ring-offset-[#141417] scale-110'
@@ -231,7 +272,9 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             {/* Opacity slider */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-[#6B6B73] dark:text-[#8E8E98]">Opacidad</span>
+                <span className="text-[#6B6B73] dark:text-[#8E8E98]">
+                  {t.inspector.opacity}
+                </span>
                 <span className="font-mono tabular-nums text-[#3F3F46] dark:text-[#D4D4D8]">
                   {Math.round(grid.opacity * 100)}%
                 </span>
@@ -245,14 +288,16 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                 onChange={(e) =>
                   onGridChange({ ...grid, opacity: parseFloat(e.target.value) })
                 }
-                aria-label="Opacidad de la rejilla"
+                aria-label={t.inspector.opacityAria}
                 className="studio-slider w-full text-[#141416] dark:text-white"
               />
             </div>
 
             {/* Stroke thickness segmented control */}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-[#6B6B73] dark:text-[#8E8E98] shrink-0">Grosor</span>
+              <span className="text-xs text-[#6B6B73] dark:text-[#8E8E98] shrink-0">
+                {t.inspector.weight}
+              </span>
               <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-black/[0.05] dark:bg-white/[0.05] flex-1 max-w-[190px]">
                 {strokeWeights.map((item) => (
                   <button
@@ -274,36 +319,39 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
         </section>
       )}
 
-      {/* SECTION 2: INCLINACIÓN Y PROPORCIONALIDAD (MÁX. 3 SEGMENTOS) */}
+      {/* SECTION 2: SEGMENTS, SLOPE & PROPORTIONALITY */}
       {showInclination && (
         <section className="p-5 space-y-4">
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm font-semibold tracking-tight">
-              Segmentos e inclinación
+              {t.inspector.segmentsTitle}
             </h2>
             <span className="text-xs font-mono tabular-nums text-[#6B6B73] dark:text-[#8E8E98]">
-              {lines.length}/{MAX_INCLINATION_LINES} máx.
+              {t.inspector.segmentsCount(lines.length, MAX_INCLINATION_LINES)}
             </span>
           </div>
 
           <p className="text-xs leading-relaxed text-[#6B6B73] dark:text-[#8E8E98]">
-            Traza hasta {MAX_INCLINATION_LINES} segmentos tocando 2 puntos cada vez para ver inclinaciones y comparar su proporcionalidad entre sí.
+            {t.inspector.segmentsDescription(MAX_INCLINATION_LINES)}
           </p>
 
           {/* Vivid fluorescent color selector */}
           <div className="space-y-2">
             <span className="text-xs text-[#6B6B73] dark:text-[#8E8E98] block">
-              Color chillón activo
+              {t.inspector.activeNeonColor}
             </span>
             <div className="grid grid-cols-4 gap-2">
               {VIVID_LINE_COLORS.map((swatch) => {
-                const active = activeLineColor.toLowerCase() === swatch.hex.toLowerCase();
+                const active =
+                  activeLineColor.toLowerCase() === swatch.hex.toLowerCase();
+                const label = getVividColorLabel(swatch.id, swatch.name);
                 return (
                   <button
                     key={swatch.id}
                     type="button"
                     onClick={() => onActiveLineColorChange(swatch.hex)}
-                    title={swatch.name}
+                    title={label}
+                    aria-label={label}
                     className={`min-h-[40px] rounded-xl flex flex-col items-center justify-center gap-1 border transition-all cursor-pointer ${
                       active
                         ? 'border-[#141416] dark:border-white bg-black/[0.04] dark:bg-white/[0.08]'
@@ -324,7 +372,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
           <div className="space-y-2">
             <label className="flex items-center justify-between min-h-[36px] cursor-pointer text-xs">
               <span className="text-[#3F3F46] dark:text-[#D4D4D8]">
-                Prolongar línea hasta los bordes
+                {t.inspector.extendLine}
               </span>
               <input
                 type="checkbox"
@@ -335,7 +383,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             </label>
             <label className="flex items-center justify-between min-h-[36px] cursor-pointer text-xs">
               <span className="text-[#3F3F46] dark:text-[#D4D4D8]">
-                Guía horizontal y plomada en punto A
+                {t.inspector.plumbGuides}
               </span>
               <input
                 type="checkbox"
@@ -346,7 +394,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             </label>
           </div>
 
-          {/* Proportionality Comparison Block (when 2 or 3 segments exist) */}
+          {/* Proportionality Comparison Block */}
           {lines.length >= 2 &&
             (() => {
               const baseIdx = Math.max(
@@ -355,7 +403,12 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
               );
               const baseLine = lines[baseIdx] ?? lines[0];
               const lengths = lines.map((l) =>
-                calculateSegmentLength(l.start, l.end, naturalSize.width, naturalSize.height)
+                calculateSegmentLength(
+                  l.start,
+                  l.end,
+                  naturalSize.width,
+                  naturalSize.height
+                )
               );
               const baseLen = Math.max(0.0001, lengths[baseIdx] ?? 1);
               const maxLen = Math.max(0.0001, ...lengths);
@@ -364,10 +417,10 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                 <div className="pt-3 border-t border-black/8 dark:border-white/8 space-y-3">
                   <div className="flex items-baseline justify-between">
                     <h3 className="text-xs font-semibold tracking-tight">
-                      Comparativa de proporcionalidad
+                      {t.inspector.comparisonTitle}
                     </h3>
                     <span className="text-[11px] font-mono tabular-nums text-[#6B6B73] dark:text-[#8E8E98]">
-                      Base: S{baseIdx + 1} (1×)
+                      {t.inspector.comparisonBase(baseIdx + 1)}
                     </span>
                   </div>
 
@@ -397,7 +450,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                                   onClick={() => onSetBaseLineId(line.id)}
                                   className="text-[11px] text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-[#CCFF00] underline decoration-dotted underline-offset-2 cursor-pointer"
                                 >
-                                  Usar de base
+                                  {t.inspector.setAsBase}
                                 </button>
                               )}
                             </span>
@@ -405,7 +458,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                             <span className="font-mono tabular-nums text-[11px] shrink-0">
                               {isBase ? (
                                 <span className="text-[#6B6B73] dark:text-[#A1A1AA]">
-                                  1.00× · Base
+                                  {t.inspector.baseBadge}
                                 </span>
                               ) : (
                                 <span>
@@ -432,7 +485,11 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
 
                           {inverseFits !== null && (
                             <p className="text-[11px] text-[#6B6B73] dark:text-[#8E8E98] font-mono tabular-nums">
-                              S{idx + 1} cabe {inverseFits.toFixed(2)} veces en S{baseIdx + 1}
+                              {t.inspector.fitsTimes(
+                                idx + 1,
+                                inverseFits.toFixed(2),
+                                baseIdx + 1
+                              )}
                             </p>
                           )}
                         </div>
@@ -469,10 +526,10 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                       </span>
                       <div className="min-w-0">
                         <p className="text-xs font-medium truncate">
-                          Segmento {idx + 1}
+                          {t.inspector.segmentName(idx + 1)}
                           {lines.length >= 2 && isBase && (
                             <span className="ml-1.5 text-[11px] font-normal text-[#6B6B73] dark:text-[#9898A2]">
-                              · Base 1×
+                              {t.inspector.baseInline}
                             </span>
                           )}
                         </p>
@@ -487,10 +544,10 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                             e.stopPropagation();
                             onSetBaseLineId(line.id);
                           }}
-                          title="Establecer como unidad base (1×)"
+                          title={t.inspector.baseBtnTitle}
                           className="px-2 h-8 rounded-lg text-[11px] font-medium text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-[#CCFF00] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                         >
-                          Base
+                          {t.inspector.baseBtn}
                         </button>
                       )}
                       <button
@@ -499,7 +556,11 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                           e.stopPropagation();
                           onToggleLineVisibility(line.id);
                         }}
-                        aria-label={line.visible ? 'Ocultar segmento' : 'Mostrar segmento'}
+                        aria-label={
+                          line.visible
+                            ? t.inspector.hideSegment
+                            : t.inspector.showSegment
+                        }
                         className="w-8 h-8 rounded-lg flex items-center justify-center text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
                       >
                         {line.visible ? (
@@ -514,8 +575,8 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                           e.stopPropagation();
                           onDeleteLine(line.id);
                         }}
-                        aria-label={`Eliminar segmento ${idx + 1}`}
-                        title="Eliminar este segmento"
+                        aria-label={t.inspector.deleteSegment(idx + 1)}
+                        title={t.inspector.deleteSegmentTitle}
                         className="w-8 h-8 rounded-lg flex items-center justify-center text-[#6B6B73] dark:text-[#8E8E98] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -531,21 +592,23 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
                 className="w-full min-h-[42px] mt-2 px-3.5 py-2 rounded-xl border border-red-500/30 bg-red-500/[0.06] text-red-600 dark:text-red-400 hover:bg-red-500/[0.12] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Eliminar todas las guías ({lines.length})</span>
+                <span>{t.inspector.clearAllGuides(lines.length)}</span>
               </button>
             </div>
           ) : (
             <p className="text-xs text-[#71717A] dark:text-[#71717A] py-2">
-              Aún no hay segmentos. Toca dos puntos sobre la imagen para trazar el primero y un segundo para ver su proporción.
+              {t.inspector.noSegmentsHint}
             </p>
           )}
         </section>
       )}
 
-      {/* SECTION 3: ENCUADRE, ESTUDIO TONAL & EXPORTACIÓN */}
+      {/* SECTION 3: FRAMING, TONAL STUDY & EXPORT */}
       {showView && (
         <section className="p-5 space-y-4">
-          <h2 className="text-sm font-semibold tracking-tight">Encuadre y estudio tonal</h2>
+          <h2 className="text-sm font-semibold tracking-tight">
+            {t.inspector.framingTitle}
+          </h2>
 
           {hasCropHistory && (
             <button
@@ -554,7 +617,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
               className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#141416] dark:text-[#F4F4F5] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>Restaurar encuadre original</span>
+              <span>{t.inspector.restoreOriginal}</span>
             </button>
           )}
 
@@ -562,7 +625,10 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
             <button
               type="button"
               onClick={() =>
-                onAdjustmentsChange({ ...adjustments, grayscale: !adjustments.grayscale })
+                onAdjustmentsChange({
+                  ...adjustments,
+                  grayscale: !adjustments.grayscale,
+                })
               }
               aria-pressed={adjustments.grayscale}
               className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer ${
@@ -572,7 +638,7 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
               }`}
             >
               <Contrast className="w-3.5 h-3.5 shrink-0" />
-              <span>Monocromo</span>
+              <span>{t.inspector.monochrome}</span>
             </button>
 
             <button
@@ -588,14 +654,16 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
               }`}
             >
               <FlipHorizontal2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Espejo</span>
+              <span>{t.inspector.mirror}</span>
             </button>
           </div>
 
           {/* Image Dimming Slider */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#6B6B73] dark:text-[#8E8E98]">Atenuar imagen</span>
+              <span className="text-[#6B6B73] dark:text-[#8E8E98]">
+                {t.inspector.dimImage}
+              </span>
               <span className="font-mono tabular-nums text-[#3F3F46] dark:text-[#D4D4D8]">
                 {Math.round(adjustments.dim * 100)}%
               </span>
@@ -607,14 +675,17 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
               step={0.05}
               value={adjustments.dim}
               onChange={(e) =>
-                onAdjustmentsChange({ ...adjustments, dim: parseFloat(e.target.value) })
+                onAdjustmentsChange({
+                  ...adjustments,
+                  dim: parseFloat(e.target.value),
+                })
               }
-              aria-label="Atenuar imagen de fondo"
+              aria-label={t.inspector.dimImageAria}
               className="studio-slider w-full text-[#141416] dark:text-white"
             />
           </div>
 
-          {/* Studio Appearance + Export PNG */}
+          {/* Studio Appearance, PWA Install & Export PNG */}
           <div className="pt-2 space-y-2">
             <button
               type="button"
@@ -623,16 +694,26 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
               className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#141416] text-white dark:bg-[#F4F4F5] dark:text-[#0E0E10] text-xs font-semibold flex items-center justify-center gap-2 hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>{isExporting ? 'Generando PNG...' : 'Descargar imagen con guías'}</span>
+              <span>
+                {isExporting ? t.inspector.exportingPng : t.inspector.exportPng}
+              </span>
             </button>
+
+            <PWAInstallButton variant="panel" />
 
             <button
               type="button"
               onClick={onToggleTheme}
               className="w-full min-h-[40px] px-3 py-2 rounded-xl text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.04] flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              <span>{isDark ? 'Cambiar a estudio claro' : 'Cambiar a estudio oscuro'}</span>
+              {isDark ? (
+                <Sun className="w-3.5 h-3.5" />
+              ) : (
+                <Moon className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {isDark ? t.inspector.switchToLight : t.inspector.switchToDark}
+              </span>
             </button>
           </div>
         </section>

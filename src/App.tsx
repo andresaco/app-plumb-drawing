@@ -25,6 +25,9 @@ import {
 import { StudioCanvas } from './components/StudioCanvas';
 import { InspectorSection, ToolInspector } from './components/ToolInspector';
 import { AboutPanel } from './components/AboutPanel';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { useI18n } from './i18n';
 import { exportAnnotatedPng } from './utils/exportCanvas';
 import { cropImageToBlobUrl } from './utils/cropImage';
 
@@ -91,6 +94,7 @@ function buildInitialLines(study: ReferenceItem, color: string, extended: boolea
 }
 
 export default function App() {
+  const { t } = useI18n();
   const initialPrefs = loadInitialPrefs();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -183,13 +187,14 @@ export default function App() {
       const objectUrl = URL.createObjectURL(file);
       objectUrlsRef.current.push(objectUrl);
 
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, '') || 'Imagen local';
+      const cleanTitle =
+        file.name.replace(/\.[^/.]+$/, '') || t.uploads.defaultTitle;
       const newRef: ReferenceItem = {
         id: `user-${Date.now()}`,
         title: cleanTitle,
-        category: 'Imagen propia',
-        aspectLabel: 'Local',
-        studyFocus: 'Referencia cargada desde tu dispositivo',
+        category: t.uploads.category,
+        aspectLabel: t.uploads.aspectLabel,
+        studyFocus: t.uploads.studyFocus,
         src: objectUrl,
         isUserUpload: true,
       };
@@ -201,7 +206,7 @@ export default function App() {
       setSection('studio');
       setToolMode('inclination');
     },
-    []
+    [t]
   );
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -324,7 +329,7 @@ export default function App() {
         const index = prev.length + 1;
         const newLine: InclinationLine = {
           id: `line-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          label: `Segmento ${index}`,
+          label: t.inspector.segmentName(index),
           start,
           end,
           color: chosenColor,
@@ -336,7 +341,7 @@ export default function App() {
         return [...prev, newLine];
       });
     },
-    [activeLineColor, defaultExtended, defaultShowGuides]
+    [activeLineColor, defaultExtended, defaultShowGuides, t]
   );
 
   const handleUpdateLinePoint = useCallback(
@@ -493,8 +498,8 @@ export default function App() {
           <span>Plumb</span>
         </button>
 
-        {/* Zone 2: Acerca de (only section) + Cargar imagen */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        {/* Zone 2: About + Install (when installable) + Load image */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -502,16 +507,18 @@ export default function App() {
               setMobileSheet(null);
             }}
             aria-pressed={section === 'about'}
-            title="Acerca de Plumb"
-            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            title={t.header.aboutTitle}
+            className={`min-h-[36px] px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               section === 'about'
                 ? 'bg-black/[0.08] dark:bg-white/[0.12] text-[#141416] dark:text-[#CCFF00]'
                 : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
             }`}
           >
             <Info className="w-4 h-4 shrink-0" />
-            <span>Acerca de</span>
+            <span>{t.header.about}</span>
           </button>
+
+          <PWAInstallButton variant="header" />
 
           <button
             type="button"
@@ -519,8 +526,8 @@ export default function App() {
             className="min-h-[36px] px-3.5 sm:px-4 py-1.5 rounded-lg bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ImagePlus className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Cargar imagen</span>
-            <span className="sm:hidden">Imagen</span>
+            <span className="hidden sm:inline">{t.header.loadImage}</span>
+            <span className="sm:hidden">{t.header.loadImageShort}</span>
           </button>
         </div>
       </header>
@@ -557,13 +564,13 @@ export default function App() {
             />
           </div>
 
-          {/* Single Unified Bottom Toolbar: Rejilla · Inclinación · Recortar · Zoom · Encuadre */}
+          {/* Single Unified Bottom Toolbar: Grid · Slope · Crop · Zoom · Framing */}
           <nav
-            aria-label="Herramientas de encaje"
+            aria-label={t.toolbar.ariaLabel}
             className="h-[60px] shrink-0 z-30 bg-white/95 dark:bg-[#121215]/95 backdrop-blur-md border-t border-black/8 dark:border-white/8"
           >
             <div className="max-w-2xl mx-auto h-full grid grid-cols-5">
-              {/* 1. Rejilla */}
+              {/* 1. Grid */}
               {(() => {
                 const isSelected = mobileSheet === 'grid';
                 return (
@@ -587,12 +594,12 @@ export default function App() {
                       />
                     )}
                     <Grid3x3 className="w-5 h-5" />
-                    <span>Rejilla</span>
+                    <span>{t.toolbar.grid}</span>
                   </button>
                 );
               })()}
 
-              {/* 2. Inclinación */}
+              {/* 2. Slope / Inclination */}
               {(() => {
                 const isSelected =
                   mobileSheet === 'inclination' ||
@@ -624,12 +631,12 @@ export default function App() {
                       />
                     )}
                     <Crosshair className="w-5 h-5" />
-                    <span>Inclinación</span>
+                    <span>{t.toolbar.inclination}</span>
                   </button>
                 );
               })()}
 
-              {/* 3. Recortar */}
+              {/* 3. Crop */}
               {(() => {
                 const isSelected = !mobileSheet && toolMode === 'crop';
                 return (
@@ -653,12 +660,12 @@ export default function App() {
                       />
                     )}
                     <Crop className="w-5 h-5" />
-                    <span>Recortar</span>
+                    <span>{t.toolbar.crop}</span>
                   </button>
                 );
               })()}
 
-              {/* 4. Zoom (Pinch-to-zoom & pan, no slider) */}
+              {/* 4. Zoom */}
               {(() => {
                 const isSelected = !mobileSheet && toolMode === 'zoom';
                 return (
@@ -682,12 +689,12 @@ export default function App() {
                       />
                     )}
                     <ZoomIn className="w-5 h-5" />
-                    <span>Zoom</span>
+                    <span>{t.toolbar.zoom}</span>
                   </button>
                 );
               })()}
 
-              {/* 5. Encuadre */}
+              {/* 5. Framing */}
               {(() => {
                 const isSelected = mobileSheet === 'view';
                 return (
@@ -711,7 +718,7 @@ export default function App() {
                       />
                     )}
                     <SlidersHorizontal className="w-5 h-5" />
-                    <span>Encuadre</span>
+                    <span>{t.toolbar.framing}</span>
                   </button>
                 );
               })()}
@@ -734,7 +741,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setMobileSheet(null)}
-                    aria-label="Cerrar panel"
+                    aria-label={t.toolbar.closePanel}
                     className="w-9 h-9 rounded-full flex items-center justify-center text-[#6B6B73] dark:text-[#A1A1AA] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -752,6 +759,8 @@ export default function App() {
       {section === 'about' && (
         <AboutPanel onClose={() => setSection('studio')} />
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }

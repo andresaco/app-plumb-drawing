@@ -21,6 +21,7 @@ import {
   formatProportionFraction,
   strokeWeightToPx,
 } from '../types/encaje';
+import { useI18n } from '../i18n';
 
 interface StudioCanvasProps {
   imageSrc: string;
@@ -101,6 +102,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   onImageDrop,
   onNaturalSizeChange,
 }) => {
+  const { t } = useI18n();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -822,7 +824,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                       : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white'
                   }`}
                 >
-                  {preset.label}
+                  {preset.ratio === null ? t.canvas.cropFree : preset.label}
                 </button>
               );
             })}
@@ -835,7 +837,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
             className="min-h-[32px] px-2.5 rounded-lg text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
-            <span>Cancelar</span>
+            <span>{t.canvas.cancel}</span>
           </button>
 
           <button
@@ -845,7 +847,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
             className="min-h-[32px] px-3 rounded-lg bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50 whitespace-nowrap shrink-0 transition-opacity cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
-            <span>{isCroppingBusy ? 'Recortando...' : 'Aplicar recorte'}</span>
+            <span>{isCroppingBusy ? t.canvas.cropping : t.canvas.applyCrop}</span>
           </button>
         </div>
       )}
@@ -856,9 +858,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-xl bg-[#141416]/85 dark:bg-[#1C1C21]/92 text-[#F4F4F5] backdrop-blur-md text-xs font-medium flex items-center gap-2.5 shadow-sm border border-white/10 max-w-[92vw]"
         >
-          <span className="truncate">
-            Pellizca con dos dedos para hacer zoom · Arrastra para mover
-          </span>
+          <span className="truncate">{t.canvas.zoomHint}</span>
           {(zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2) && (
             <button
               type="button"
@@ -866,7 +866,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               className="min-h-[28px] px-2.5 rounded-lg bg-[#CCFF00] text-[#0E0E10] text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer"
             >
               <Maximize2 className="w-3 h-3" />
-              <span>Ajustar</span>
+              <span>{t.canvas.fitView}</span>
             </button>
           )}
         </div>
@@ -887,12 +887,12 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           />
           <span className="truncate">
             {lines.length >= MAX_INCLINATION_LINES
-              ? `Máx. ${MAX_INCLINATION_LINES} segmentos · Arrastra extremos o borra uno`
+              ? t.canvas.limitReached(MAX_INCLINATION_LINES)
               : pendingStart
-                ? 'Toca el 2.º punto para cerrar el segmento'
+                ? t.canvas.secondPointHint
                 : lines.length === 1
-                  ? 'Traza un 2.º segmento para ver su proporción'
-                  : 'Toca 2 puntos para trazar un segmento'}
+                  ? t.canvas.secondSegmentHint
+                  : t.canvas.initialSegmentHint}
           </span>
 
           {(lines.length > 0 || pendingStart) && (
@@ -907,12 +907,12 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                     onUndoLastLine();
                   }
                 }}
-                title="Deshacer último segmento"
-                aria-label="Deshacer último segmento"
+                title={t.canvas.undoTitle}
+                aria-label={t.canvas.undoTitle}
                 className="min-h-[28px] px-2 rounded-lg text-xs text-[#E4E4E7] hover:bg-white/12 flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
               >
                 <Undo2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Deshacer</span>
+                <span className="hidden sm:inline">{t.canvas.undo}</span>
               </button>
               {lines.length > 0 && (
                 <button
@@ -922,12 +922,12 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                     setHoverPoint(null);
                     onClearLines();
                   }}
-                  title="Eliminar todas las guías"
-                  aria-label="Eliminar todas las guías"
+                  title={t.canvas.clearTitle}
+                  aria-label={t.canvas.clearTitle}
                   className="min-h-[28px] px-2 rounded-lg text-xs text-red-400 hover:bg-red-500/20 flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Borrar</span>
+                  <span className="hidden sm:inline">{t.canvas.clear}</span>
                 </button>
               )}
             </div>
@@ -956,10 +956,10 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold tracking-tight">
-                  Proporción
+                  {t.canvas.proportion}
                 </span>
                 <span className="text-[11px] font-mono tabular-nums text-[#6B6B73] dark:text-[#8E8E98]">
-                  Base: S{baseIndex + 1}
+                  {t.canvas.baseLabel(baseIndex + 1)}
                 </span>
               </div>
 
@@ -976,7 +976,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                       key={line.id}
                       type="button"
                       onClick={() => onSetBaseLineId(line.id)}
-                      title={`Usar S${idx + 1} como segmento base (1×)`}
+                      title={t.canvas.useAsBaseTitle(idx + 1)}
                       className={`w-full text-left rounded-lg px-2 py-1.5 transition-colors cursor-pointer ${
                         isBase
                           ? 'bg-black/[0.06] dark:bg-white/[0.08]'
@@ -994,7 +994,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                         <span className="font-mono tabular-nums">
                           {isBase ? (
                             <span className="text-[#6B6B73] dark:text-[#A1A1AA]">
-                              1.00× base
+                              {t.canvas.baseShort}
                             </span>
                           ) : (
                             <span>
@@ -1082,9 +1082,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
             <div className="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-gradient-to-br from-[#1C1C20] to-[#111114] text-[#A1A1AA]">
               <ImagePlus className="w-8 h-8 opacity-70" />
               <p className="text-sm font-medium text-[#F4F4F5]">{imageTitle}</p>
-              <p className="text-xs max-w-xs">
-                No se pudo mostrar esta imagen. Carga otra fotografía desde tu dispositivo.
-              </p>
+              <p className="text-xs max-w-xs">{t.canvas.imageErrorHint}</p>
             </div>
           )}
 
@@ -1498,7 +1496,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                   <div
                     key={action}
                     role="slider"
-                    aria-label={`Ajustar esquina ${action}`}
+                    aria-label={t.canvas.adjustCornerAria(action)}
                     onPointerDown={(e) => handleCropPointerDown(e, action)}
                     onPointerMove={handleCropPointerMove}
                     onPointerUp={handleCropPointerUp}
@@ -1559,7 +1557,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       {isDragOver && (
         <div className="pointer-events-none absolute inset-4 z-30 rounded-2xl border-2 border-dashed border-[#CCFF00] bg-[#0E0E10]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-white">
           <Upload className="w-8 h-8 text-[#CCFF00]" />
-          <p className="text-base font-medium">Suelta la imagen aquí para encajarla</p>
+          <p className="text-base font-medium">{t.canvas.dropHere}</p>
         </div>
       )}
     </div>
