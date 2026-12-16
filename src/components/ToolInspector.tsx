@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Crop,
   Download,
   Eye,
   EyeOff,
@@ -14,7 +13,6 @@ import {
   Contrast,
 } from 'lucide-react';
 import {
-  CanvasToolMode,
   GRID_COLOR_OPTIONS,
   GridConfig,
   GridStrokeWeight,
@@ -39,7 +37,6 @@ interface ToolInspectorProps {
   naturalSize: { width: number; height: number };
   selectedLineId: string | null;
   baseLineId: string | null;
-  toolMode: CanvasToolMode;
   hasCropHistory: boolean;
   isDark: boolean;
   isExporting: boolean;
@@ -53,7 +50,6 @@ interface ToolInspectorProps {
   onSelectLine: (id: string | null) => void;
   onSetBaseLineId: (id: string) => void;
   onAdjustmentsChange: (next: ImageAdjustments) => void;
-  onStartCrop: () => void;
   onRestoreOriginalImage: () => void;
   onToggleTheme: () => void;
   onExportPng: () => void;
@@ -86,7 +82,6 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
   naturalSize,
   selectedLineId,
   baseLineId,
-  toolMode,
   hasCropHistory,
   isDark,
   isExporting,
@@ -100,7 +95,6 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
   onSelectLine,
   onSetBaseLineId,
   onAdjustmentsChange,
-  onStartCrop,
   onRestoreOriginalImage,
   onToggleTheme,
   onExportPng,
@@ -548,43 +542,21 @@ export const ToolInspector: React.FC<ToolInspectorProps> = ({
         </section>
       )}
 
-      {/* SECTION 3: ENCUADRE, VISTA DE REFERENCIA & EXPORTACIÓN */}
+      {/* SECTION 3: ENCUADRE, ESTUDIO TONAL & EXPORTACIÓN */}
       {showView && (
         <section className="p-5 space-y-4">
           <h2 className="text-sm font-semibold tracking-tight">Encuadre y estudio tonal</h2>
 
-          {/* Crop Framing Actions */}
-          <div className="space-y-2">
+          {hasCropHistory && (
             <button
               type="button"
-              onClick={onStartCrop}
-              aria-pressed={toolMode === 'crop'}
-              className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
-                toolMode === 'crop'
-                  ? 'bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10]'
-                  : 'bg-black/[0.04] dark:bg-white/[0.05] text-[#141416] dark:text-[#F4F4F5] hover:bg-black/[0.07] dark:hover:bg-white/[0.09]'
-              }`}
+              onClick={onRestoreOriginalImage}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#141416] dark:text-[#F4F4F5] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              <span className="flex items-center gap-2.5">
-                <Crop className="w-4 h-4 shrink-0" />
-                <span>Recortar encuadre</span>
-              </span>
-              <span className="text-[11px] opacity-75">
-                {toolMode === 'crop' ? 'Ajustando' : 'Ajustar'}
-              </span>
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span>Restaurar encuadre original</span>
             </button>
-
-            {hasCropHistory && (
-              <button
-                type="button"
-                onClick={onRestoreOriginalImage}
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-black/10 dark:border-white/10 text-xs font-medium text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.04] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                <span>Restaurar encuadre original</span>
-              </button>
-            )}
-          </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button

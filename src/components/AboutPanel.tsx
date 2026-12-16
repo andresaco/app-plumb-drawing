@@ -44,7 +44,7 @@ export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
           </h1>
 
           <p className="text-base md:text-lg text-[#3F3F46] dark:text-[#D4D4D8] leading-relaxed max-w-2xl">
-            Plumb nace para ayudar a dibujantes e ilustradores a realizar un mejor encaje de sus obras a partir de una imagen de referencia.
+            Plumb está pensada para smartphones y tablets colocados junto a tu cuaderno o lienzo, ayudándote a encajar tus dibujos cuando no dispones de la imagen de referencia impresa.
           </p>
         </header>
 
@@ -61,7 +61,7 @@ export const AboutPanel: React.FC<AboutPanelProps> = ({ onClose }) => {
               El objetivo de esta aplicación <strong className="font-semibold text-[#141416] dark:text-white">no es ofrecer una herramienta de medición exacta ni milimétrica</strong>, sino entrenar la mirada y facilitar el análisis visual de una imagen mediante recursos sencillos y directos.
             </p>
             <p>
-              Al igual que la plomada o el lápiz alzado en el dibujo tradicional del natural, Plumb te ayuda a detectar ejes principales, inclinaciones relativas, puntos estratégicos y proporciones generales para trasladar la estructura con soltura a tu papel o lienzo.
+              Apoya tu móvil o tablet junto al soporte donde vas a dibujar: al igual que la plomada o el lápiz alzado en el dibujo tradicional, Plumb te permite recortar el encuadre, activar rejillas, hacer zoom con pellizco y trazar líneas de inclinación para trasladar la estructura con soltura a tu obra.
             </p>
           </div>
         </section>

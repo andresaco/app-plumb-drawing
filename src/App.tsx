@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Crop,
+  Crosshair,
   Grid3x3,
+  ImagePlus,
   Info,
   SlidersHorizontal,
   X,
-  ImagePlus,
-  Crosshair,
+  ZoomIn,
 } from 'lucide-react';
 import { BUILT_IN_STUDIES } from './data/referenceStudies';
 import {
@@ -302,12 +304,6 @@ export default function App() {
     setMobileSheet(null);
   }, [activeReference.id, activeReference.originalSrc]);
 
-  const handleStartCrop = useCallback(() => {
-    setMobileSheet(null);
-    setSection('studio');
-    setToolMode((prev) => (prev === 'crop' ? 'inclination' : 'crop'));
-  }, []);
-
   const effectiveBaseLineId =
     lines.find((l) => l.id === baseLineId)?.id ?? lines[0]?.id ?? null;
 
@@ -425,7 +421,6 @@ export default function App() {
     naturalSize,
     selectedLineId,
     baseLineId: effectiveBaseLineId,
-    toolMode,
     hasCropHistory: Boolean(activeReference.originalSrc),
     isDark,
     isExporting,
@@ -439,7 +434,6 @@ export default function App() {
     onSelectLine: setSelectedLineId,
     onSetBaseLineId: setBaseLineId,
     onAdjustmentsChange: setAdjustments,
-    onStartCrop: handleStartCrop,
     onRestoreOriginalImage: handleRestoreOriginalImage,
     onToggleTheme: () => setIsDark((prev) => !prev),
     onExportPng: handleExportPng,
@@ -533,8 +527,8 @@ export default function App() {
 
       {/* MAIN CONTENT REGION */}
       {section === 'studio' && (
-        <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-          {/* Primary Dominant Studio Canvas */}
+        <main className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+          {/* Primary Dominant Studio Canvas (Full Width for Smartphone & Tablet beside drawing pad) */}
           <div className="flex-1 min-h-0 flex flex-col relative">
             <StudioCanvas
               imageSrc={activeReference.src}
@@ -563,80 +557,180 @@ export default function App() {
             />
           </div>
 
-          {/* Desktop Right-Hand Precision Inspector */}
-          <aside
+          {/* Single Unified Bottom Toolbar: Rejilla · Inclinación · Recortar · Zoom · Encuadre */}
+          <nav
             aria-label="Herramientas de encaje"
-            className="hidden lg:block w-[328px] shrink-0 h-full overflow-y-auto bg-white dark:bg-[#141417] border-l border-black/8 dark:border-white/8"
+            className="h-[60px] shrink-0 z-30 bg-white/95 dark:bg-[#121215]/95 backdrop-blur-md border-t border-black/8 dark:border-white/8"
           >
-            <ToolInspector {...inspectorProps} section="all" />
-          </aside>
+            <div className="max-w-2xl mx-auto h-full grid grid-cols-5">
+              {/* 1. Rejilla */}
+              {(() => {
+                const isSelected = mobileSheet === 'grid';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (toolMode === 'crop') setToolMode('inclination');
+                      setMobileSheet((prev) => (prev === 'grid' ? null : 'grid'));
+                    }}
+                    aria-pressed={isSelected}
+                    className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'text-[#141416] dark:text-[#CCFF00]'
+                        : 'text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white'
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-[#141416] dark:bg-[#CCFF00]"
+                      />
+                    )}
+                    <Grid3x3 className="w-5 h-5" />
+                    <span>Rejilla</span>
+                  </button>
+                );
+              })()}
 
-          {/* Mobile Compact Thumb-Zone Bottom Bar (<= 15% total sticky chrome with top bar) */}
-          <div className="lg:hidden h-[56px] shrink-0 z-30 grid grid-cols-3 bg-white/95 dark:bg-[#121215]/95 backdrop-blur-md border-t border-black/8 dark:border-white/8">
-            <button
-              type="button"
-              onClick={() =>
-                setMobileSheet((prev) => (prev === 'grid' ? null : 'grid'))
-              }
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                mobileSheet === 'grid' ||
-                grid.quadrants ||
-                grid.thirds ||
-                grid.diagonals
-                  ? 'text-[#141416] dark:text-[#CCFF00]'
-                  : 'text-[#6B6B73] dark:text-[#8E8E98]'
-              }`}
-            >
-              <Grid3x3 className="w-5 h-5" />
-              <span>Rejilla</span>
-            </button>
+              {/* 2. Inclinación */}
+              {(() => {
+                const isSelected =
+                  mobileSheet === 'inclination' ||
+                  (!mobileSheet && toolMode === 'inclination');
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (toolMode !== 'inclination') {
+                        setToolMode('inclination');
+                        setMobileSheet(null);
+                      } else {
+                        setMobileSheet((prev) =>
+                          prev === 'inclination' ? null : 'inclination'
+                        );
+                      }
+                    }}
+                    aria-pressed={isSelected}
+                    className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'text-[#141416] dark:text-[#CCFF00]'
+                        : 'text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white'
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-[#141416] dark:bg-[#CCFF00]"
+                      />
+                    )}
+                    <Crosshair className="w-5 h-5" />
+                    <span>Inclinación</span>
+                  </button>
+                );
+              })()}
 
-            <button
-              type="button"
-              onClick={() =>
-                setMobileSheet((prev) =>
-                  prev === 'inclination' ? null : 'inclination'
-                )
-              }
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                mobileSheet === 'inclination' || lines.length > 0
-                  ? 'text-[#141416] dark:text-[#CCFF00]'
-                  : 'text-[#6B6B73] dark:text-[#8E8E98]'
-              }`}
-            >
-              <Crosshair className="w-5 h-5" />
-              <span>Inclinación</span>
-            </button>
+              {/* 3. Recortar */}
+              {(() => {
+                const isSelected = !mobileSheet && toolMode === 'crop';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheet(null);
+                      setToolMode((prev) => (prev === 'crop' ? 'inclination' : 'crop'));
+                    }}
+                    aria-pressed={isSelected}
+                    className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'text-[#141416] dark:text-[#CCFF00]'
+                        : 'text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white'
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-[#141416] dark:bg-[#CCFF00]"
+                      />
+                    )}
+                    <Crop className="w-5 h-5" />
+                    <span>Recortar</span>
+                  </button>
+                );
+              })()}
 
-            <button
-              type="button"
-              onClick={() =>
-                setMobileSheet((prev) => (prev === 'view' ? null : 'view'))
-              }
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
-                mobileSheet === 'view' || toolMode === 'crop'
-                  ? 'text-[#141416] dark:text-[#CCFF00]'
-                  : 'text-[#6B6B73] dark:text-[#8E8E98]'
-              }`}
-            >
-              <SlidersHorizontal className="w-5 h-5" />
-              <span>Encuadre</span>
-            </button>
-          </div>
+              {/* 4. Zoom (Pinch-to-zoom & pan, no slider) */}
+              {(() => {
+                const isSelected = !mobileSheet && toolMode === 'zoom';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheet(null);
+                      setToolMode((prev) => (prev === 'zoom' ? 'inclination' : 'zoom'));
+                    }}
+                    aria-pressed={isSelected}
+                    className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'text-[#141416] dark:text-[#CCFF00]'
+                        : 'text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white'
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-[#141416] dark:bg-[#CCFF00]"
+                      />
+                    )}
+                    <ZoomIn className="w-5 h-5" />
+                    <span>Zoom</span>
+                  </button>
+                );
+              })()}
 
-          {/* Mobile Bottom Sheet Drawer */}
+              {/* 5. Encuadre */}
+              {(() => {
+                const isSelected = mobileSheet === 'view';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (toolMode === 'crop') setToolMode('inclination');
+                      setMobileSheet((prev) => (prev === 'view' ? null : 'view'));
+                    }}
+                    aria-pressed={isSelected}
+                    className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'text-[#141416] dark:text-[#CCFF00]'
+                        : 'text-[#6B6B73] dark:text-[#8E8E98] hover:text-[#141416] dark:hover:text-white'
+                    }`}
+                  >
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-0 inset-x-4 h-[2px] rounded-full bg-[#141416] dark:bg-[#CCFF00]"
+                      />
+                    )}
+                    <SlidersHorizontal className="w-5 h-5" />
+                    <span>Encuadre</span>
+                  </button>
+                );
+              })()}
+            </div>
+          </nav>
+
+          {/* Responsive Tool Drawer (Bottom Sheet on mobile / Floating Side Panel on tablet & desktop) */}
           {mobileSheet && (
             <div
-              className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end bg-black/50 backdrop-blur-[2px]"
+              className="fixed inset-x-0 top-[54px] bottom-[60px] z-40 flex flex-col justify-end md:items-end md:justify-end bg-black/40 md:bg-black/20 backdrop-blur-[1.5px]"
               onClick={() => setMobileSheet(null)}
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-h-[75dvh] rounded-t-3xl bg-white dark:bg-[#141417] border-t border-black/10 dark:border-white/10 overflow-hidden flex flex-col shadow-2xl"
+                className="w-full md:w-[360px] md:m-3 max-h-[72dvh] md:max-h-[calc(100%-24px)] rounded-t-3xl md:rounded-2xl bg-white dark:bg-[#141417] border-t md:border border-black/10 dark:border-white/10 overflow-hidden flex flex-col shadow-2xl"
               >
                 <div className="flex items-center justify-between px-5 pt-3 pb-1 shrink-0">
                   <div className="w-9" aria-hidden="true" />
-                  <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20" />
+                  <div className="w-10 h-1 rounded-full bg-black/15 dark:bg-white/20 md:hidden" />
                   <button
                     type="button"
                     onClick={() => setMobileSheet(null)}
@@ -646,7 +740,7 @@ export default function App() {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="overflow-y-auto pb-6">
+                <div className="overflow-y-auto pb-5">
                   <ToolInspector {...inspectorProps} section={mobileSheet} />
                 </div>
               </div>

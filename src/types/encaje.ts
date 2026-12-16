@@ -54,7 +54,7 @@ export interface CropRect {
   height: number; // 0..1
 }
 
-export type CanvasToolMode = 'inclination' | 'pan' | 'crop';
+export type CanvasToolMode = 'inclination' | 'zoom' | 'crop';
 export type AppSection = 'studio' | 'about';
 
 export interface VividColorOption {

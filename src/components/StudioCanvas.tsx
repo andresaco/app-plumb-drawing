@@ -1,17 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
-  Crop,
-  Crosshair,
-  Hand,
   ImagePlus,
   Maximize2,
   Trash2,
   Undo2,
   Upload,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import {
   CanvasToolMode,
@@ -151,6 +146,8 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     startRect: CropRect;
   } | null>(null);
 
+  const lastZoomTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+
   // Reset image error and pending start when image changes
   useEffect(() => {
     setImageError(false);
@@ -159,7 +156,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     setPan({ x: 0, y: 0 });
   }, [imageSrc]);
 
-  // Entering crop mode resets zoom/pan to 100% and initializes the crop frame
+  // Mode transitions: crop resets view & initializes crop frame; zoom clears pending point
   useEffect(() => {
     if (toolMode === 'crop') {
       setZoom(1);
@@ -169,6 +166,10 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       setDraggingHandle(null);
       setCropAspect(null);
       setCropRect(INITIAL_CROP_RECT);
+    } else if (toolMode === 'zoom') {
+      setPendingStart(null);
+      setHoverPoint(null);
+      setDraggingHandle(null);
     }
   }, [toolMode]);
 
@@ -365,23 +366,23 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     setPan({ x: 0, y: 0 });
   };
 
-  const applyZoomLevel = (targetZoom: number) => {
-    const next = Math.min(5, Math.max(1, Number(targetZoom.toFixed(2))));
-    if (next <= 1) {
+  const handleToggleQuickZoom = (clientX: number, clientY: number) => {
+    if (zoomRef.current > 1.05) {
       setZoom(1);
       setPan({ x: 0, y: 0 });
       return;
     }
-    const scaleRatio = next / zoomRef.current;
-    setZoom(next);
-    setPan((prev) => ({
-      x: prev.x * scaleRatio,
-      y: prev.y * scaleRatio,
-    }));
-  };
-
-  const handleZoomStep = (delta: number) => {
-    applyZoomLevel(zoomRef.current + delta);
+    const node = viewportRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const mx = clientX - (rect.left + rect.width / 2);
+    const my = clientY - (rect.top + rect.height / 2);
+    const nextZoom = 2.2;
+    setZoom(nextZoom);
+    setPan({
+      x: mx - mx * nextZoom,
+      y: my - my * nextZoom,
+    });
   };
 
   const handleSelectCropAspect = (targetAspect: number | null) => {
@@ -647,7 +648,21 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     if (e.pointerType === 'touch' && activePointersRef.current.size >= 2) return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
 
-    if (toolMode === 'pan') {
+    if (toolMode === 'zoom') {
+      // Double-tap / double-click quick zoom toggle (1x <-> 2.2x)
+      const now = Date.now();
+      const prevTap = lastZoomTapRef.current;
+      if (
+        prevTap &&
+        now - prevTap.time < 300 &&
+        Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 36
+      ) {
+        lastZoomTapRef.current = null;
+        handleToggleQuickZoom(e.clientX, e.clientY);
+        return;
+      }
+      lastZoomTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+
       setIsPanning(true);
       panStartRef.current = {
         x: e.clientX,
@@ -729,7 +744,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
     endpoint: 'start' | 'end'
   ) => {
     e.stopPropagation();
-    if (toolMode === 'pan') return;
+    if (toolMode === 'zoom') return;
     setPendingStart(null);
     onSelectLine(lineId);
     setDraggingHandle({ lineId, endpoint });
@@ -835,9 +850,34 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         </div>
       )}
 
-      {/* Contextual inline instruction when user is actively placing Point 1 or Point 2 */}
+      {/* Contextual Zoom Mode Hint (pinch-first, no zoom slider) */}
+      {toolMode === 'zoom' && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-xl bg-[#141416]/85 dark:bg-[#1C1C21]/92 text-[#F4F4F5] backdrop-blur-md text-xs font-medium flex items-center gap-2.5 shadow-sm border border-white/10 max-w-[92vw]"
+        >
+          <span className="truncate">
+            Pellizca con dos dedos para hacer zoom · Arrastra para mover
+          </span>
+          {(zoom > 1.02 || Math.abs(pan.x) > 2 || Math.abs(pan.y) > 2) && (
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="min-h-[28px] px-2.5 rounded-lg bg-[#CCFF00] text-[#0E0E10] text-xs font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <Maximize2 className="w-3 h-3" />
+              <span>Ajustar</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Contextual inline instruction + direct Undo/Clear in Inclination Mode */}
       {toolMode === 'inclination' && (
-        <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-lg bg-[#141416]/85 dark:bg-[#1C1C21]/90 text-[#F4F4F5] backdrop-blur-md text-xs font-medium flex items-center gap-2.5 shadow-sm border border-white/10 max-w-[92vw]">
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-xl bg-[#141416]/85 dark:bg-[#1C1C21]/92 text-[#F4F4F5] backdrop-blur-md text-xs font-medium flex items-center gap-2 shadow-sm border border-white/10 max-w-[94vw]"
+        >
           <span
             className="w-2.5 h-2.5 rounded-full shrink-0"
             style={{
@@ -847,13 +887,51 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           />
           <span className="truncate">
             {lines.length >= MAX_INCLINATION_LINES
-              ? `Límite de ${MAX_INCLINATION_LINES} segmentos · Arrastra extremos o elimina uno para añadir otro`
+              ? `Máx. ${MAX_INCLINATION_LINES} segmentos · Arrastra extremos o borra uno`
               : pendingStart
-                ? 'Toca el segundo punto para cerrar el segmento (Esc cancela)'
+                ? 'Toca el 2.º punto para cerrar el segmento'
                 : lines.length === 1
-                  ? 'Traza un 2.º segmento para comparar su proporcionalidad'
-                  : 'Toca 2 puntos sobre la imagen para trazar un segmento'}
+                  ? 'Traza un 2.º segmento para ver su proporción'
+                  : 'Toca 2 puntos para trazar un segmento'}
           </span>
+
+          {(lines.length > 0 || pendingStart) && (
+            <div className="flex items-center gap-1 pl-1.5 ml-0.5 border-l border-white/15 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingStart) {
+                    setPendingStart(null);
+                    setHoverPoint(null);
+                  } else {
+                    onUndoLastLine();
+                  }
+                }}
+                title="Deshacer último segmento"
+                aria-label="Deshacer último segmento"
+                className="min-h-[28px] px-2 rounded-lg text-xs text-[#E4E4E7] hover:bg-white/12 flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Deshacer</span>
+              </button>
+              {lines.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingStart(null);
+                    setHoverPoint(null);
+                    onClearLines();
+                  }}
+                  title="Eliminar todas las guías"
+                  aria-label="Eliminar todas las guías"
+                  className="min-h-[28px] px-2 rounded-lg text-xs text-red-400 hover:bg-red-500/20 flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Borrar</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -966,7 +1044,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           className={`relative shadow-2xl shadow-black/25 dark:shadow-black/60 bg-[#18181B] overflow-hidden ${
             toolMode === 'crop'
               ? 'cursor-default'
-              : toolMode === 'pan'
+              : toolMode === 'zoom'
                 ? isPanning
                   ? 'cursor-grabbing'
                   : 'cursor-grab'
@@ -1484,167 +1562,6 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           <p className="text-base font-medium">Suelta la imagen aquí para encajarla</p>
         </div>
       )}
-
-      {/* Floating Bottom Controls: Mode & Actions (Left) + Always-Visible Zoom Bar (Right) */}
-      <div className="pointer-events-none absolute inset-x-3 sm:inset-x-4 bottom-3 sm:bottom-4 z-20 flex flex-wrap items-center justify-between gap-2">
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="pointer-events-auto flex items-center gap-2"
-        >
-          {/* Mode Switcher */}
-          <div className="flex items-center p-1 rounded-xl bg-white/90 dark:bg-[#16161A]/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-sm">
-            <button
-              type="button"
-              onClick={() => onToolModeChange('inclination')}
-              title="Marcar 2 puntos de inclinación"
-              aria-label="Modo inclinación"
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                toolMode === 'inclination'
-                  ? 'bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10]'
-                  : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white'
-              }`}
-            >
-              <Crosshair className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Inclinación</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPendingStart(null);
-                onToolModeChange('pan');
-              }}
-              title="Mover y desplazar imagen"
-              aria-label="Modo mover lienzo"
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                toolMode === 'pan'
-                  ? 'bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10]'
-                  : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white'
-              }`}
-            >
-              <Hand className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Mover</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPendingStart(null);
-                onToolModeChange(toolMode === 'crop' ? 'inclination' : 'crop');
-              }}
-              title="Recortar imagen para ajustar el encuadre"
-              aria-label="Herramienta recortar"
-              className={`min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                toolMode === 'crop'
-                  ? 'bg-[#141416] text-white dark:bg-[#CCFF00] dark:text-[#0E0E10]'
-                  : 'text-[#52525B] dark:text-[#A1A1AA] hover:text-[#141416] dark:hover:text-white'
-              }`}
-            >
-              <Crop className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Recortar</span>
-            </button>
-          </div>
-
-          {/* Direct Inclination Guide Deletion & Undo Controls */}
-          {toolMode !== 'crop' && (lines.length > 0 || pendingStart) && (
-            <div className="flex items-center p-1 rounded-xl bg-white/90 dark:bg-[#16161A]/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  if (pendingStart) {
-                    setPendingStart(null);
-                    setHoverPoint(null);
-                  } else {
-                    onUndoLastLine();
-                  }
-                }}
-                title="Deshacer última guía de inclinación"
-                aria-label="Deshacer última guía de inclinación"
-                className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-[#3F3F46] dark:text-[#D4D4D8] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Undo2 className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Deshacer</span>
-              </button>
-              {lines.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingStart(null);
-                    setHoverPoint(null);
-                    onClearLines();
-                  }}
-                  title="Eliminar todas las guías de inclinación"
-                  aria-label="Eliminar todas las guías de inclinación"
-                  className="min-h-[36px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Eliminar guías</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Always-Visible Zoom Controls (hidden during crop framing) */}
-        {toolMode !== 'crop' && (
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            className="pointer-events-auto flex items-center gap-1 p-1 rounded-xl bg-white/90 dark:bg-[#16161A]/90 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-sm"
-          >
-            <button
-              type="button"
-              onClick={() => handleZoomStep(-0.25)}
-              disabled={zoom <= 1}
-              aria-label="Alejar imagen"
-              title="Alejar (-)"
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#F4F4F5] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
-            >
-              <ZoomOut className="w-4 h-4" />
-            </button>
-
-            <input
-              type="range"
-              min={1}
-              max={5}
-              step={0.05}
-              value={zoom}
-              onChange={(e) => applyZoomLevel(parseFloat(e.target.value))}
-              aria-label="Nivel de zoom"
-              className="studio-slider hidden md:block w-24 mx-1.5 text-[#141416] dark:text-white"
-            />
-
-            <button
-              type="button"
-              onClick={handleResetView}
-              title="Restablecer zoom al 100% (tecla 0)"
-              className="min-h-[36px] px-2 rounded-lg text-xs font-mono tabular-nums text-[#3F3F46] dark:text-[#D4D4D8] hover:bg-black/5 dark:hover:bg-white/10 min-w-[48px] text-center transition-colors cursor-pointer"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleZoomStep(0.25)}
-              disabled={zoom >= 5}
-              aria-label="Acercar imagen"
-              title="Acercar (+)"
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#F4F4F5] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-35 transition-colors cursor-pointer"
-            >
-              <ZoomIn className="w-4 h-4" />
-            </button>
-
-            {(zoom > 1 || pan.x !== 0 || pan.y !== 0) && (
-              <button
-                type="button"
-                onClick={handleResetView}
-                aria-label="Ajustar a pantalla"
-                title="Ajustar a pantalla"
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#141416] dark:text-[#CCFF00] hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        )}
-      </div>
     </div>
   );
 };
